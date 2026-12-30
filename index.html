@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font-family:sans-serif; margin:0; padding:15px; background:#eef2f7; }
+  h1 { color:#1877f2; }
+  input { width:100%; box-sizing:border-box; padding:12px; font-size:16px; margin-top:8px; }
+  button { padding:10px 14px; margin:8px 4px 0 0; border:0; border-radius:8px; background:#1877f2; color:white; }
+  .off { background:#ccd5e0; color:black; }
+  .card { background:white; padding:15px; margin-top:12px; border-radius:12px; }
+  .comment { background:#eef2f7; padding:8px; border-radius:8px; }
+  .name { font-weight:bold; color:#1877f2; }
+  [hidden] { display:none; }
+</style>
+</head>
+<body>
+<h1>My Community</h1>
+
+<div id="login">
+  <input id="username" maxlength="30" placeholder="Your name (for new account)">
+  <input id="email" type="email" placeholder="Email">
+  <input id="password" type="password" placeholder="Password (6 or more)">
+  <button id="signup">Create account</button>
+  <button id="signin">Log in</button>
+</div>
+
+<div id="app" hidden>
+  <button id="me"></button>
+  <button id="logout" class="off">Log out</button>
+  <div id="tabs"></div>
+  <input id="box" maxlength="1000" placeholder="Write something">
+  <button id="send">Post</button>
+  <div id="feed"></div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, updateProfile, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, collection, doc, addDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, limit, serverTimestamp, arrayUnion, arrayRemove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyAed2vmxI4zMKyYSOnw0wQZt4B7pwjLMok",
+  authDomain: "my-community-22e39.firebaseapp.com",
+  projectId: "my-community-22e39",
+  storageBucket: "my-community-22e39.firebasestorage.app",
+  messagingSenderId: "976566453640",
+  appId: "1:976566453640:web:b33153c3d2b2599054263d"
+});
+const auth = getAuth(app);
+const db = getFirestore(app);
+const $ = id => document.getElementById(id);
+const groups = ["Bible Quiz", "Exam Practice", "Market"];
+const cards = new Map();
+let current = groups[0];
+
+const oops = e => alert(e.message);
+const myName = () => auth.currentUser.displayName || "Member";
+
+function make(tag, text, cls) {
+  const el = document.createElement(tag);
+  el.textContent = text || "";
+  if (cls) el.className = cls;
+  return el;
+}
+
+$("signup").onclick = async () => {
+  const name = $("username").value.trim();
+  if (!name) return alert("Enter your name");
+  try {
+    const r = await createUserWithEmailAndPassword(auth, $("email").value.trim(), $("password").value);
+    await updateProfile(r.user, { displayName: name });
+    $("me").textContent = "👤 " + name;
+  } catch (e) { oops(e); }
+};
+$("signin").onclick = () =>
+  signInWithEmailAndPassword(auth, $("email").value.trim(), $("password").value).catch(oops);
+$("logout").onclick = () => signOut(auth).then(() => location.reload());
+$("me").onclick = () => profile(auth.currentUser.uid, myName());
+
+$("send").onclick = () => {
+  const text = $("box").value.trim();
+  if (!text) return;
+  $("box").value = "";
+  addDoc(collection(db, "posts"), {
+    uid: auth.currentUser.uid, name: myName(), text,
+    group: current, likes: [], time: serverTimestamp()
+  }).catch(oops);
+};
+
+function profile(uid, name) {
+  const mine = [...cards.values()].filter(c => c.data.uid === uid);
+  const likes = mine.reduce((n, c) => n + c.data.likes.length, 0);
+  alert(name + "\nRecent posts: " + mine.length + "\nLikes: " + likes);
+}
+
+function showTabs() {
+  $("tabs").innerHTML = "";
+  groups.forEach(g => {
+    const b = make("button", g, g === current ? "" : "off");
+    b.onclick = () => { current = g; showTabs(); };
+    $("tabs").append(b);
+  });
+  cards.forEach(c => c.el.hidden = c.data.group !== current);
+}
+
+function addCard(id, data) {
+  const ref = doc(db, "posts", id);
+  const el = make("div", "", "card");
+  const name = make("div", "👤 " + data.name, "name");
+  name.onclick = () => profile(data.uid, data.name);
+  const like = make("button");
+  const list = make("div");
+  const input = make("input");
+  input.placeholder = "Write a comment";
+  input.maxLength = 1000;
+  const reply = make("button", "Comment");
+  const card = { el, like, data };
+
+  like.onclick = () => {
+    const uid = auth.currentUser.uid;
+    updateDoc(ref, { likes: card.data.likes.includes(uid) ? arrayRemove(uid) : arrayUnion(uid) }).catch(oops);
+  };
+  reply.onclick = () => {
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = "";
+    addDoc(collection(ref, "comments"), {
+      uid: auth.currentUser.uid, name: myName(), text, time: serverTimestamp()
+    }).catch(oops);
+  };
+
+  el.append(name, make("p", data.text), like);
+  if (data.uid === auth.currentUser.uid) {
+    const del = make("button", "Delete", "off");
+    del.onclick = () => deleteDoc(ref).catch(oops);
+    el.append(del);
+  }
+  el.append(list, input, reply);
+
+  card.stop = onSnapshot(query(collection(ref, "comments"), orderBy("time")), snap => {
+    list.innerHTML = "";
+    snap.forEach(c => list.append(make("p", c.data().name + ": " + c.data().text, "comment")));
+  }, oops);
+  cards.set(id, card);
+  return card;
+}
+
+onAuthStateChanged(auth, user => {
+  $("login").hidden = !!user;
+  $("app").hidden = !user;
+  if (!user) return;
+  $("me").textContent = "👤 " + myName();
+  showTabs();
+  onSnapshot(query(collection(db, "posts"), orderBy("time", "desc"), limit(50)), snap => {
+    snap.docChanges().forEach(ch => {
+      const id = ch.doc.id;
+      if (ch.type === "removed") {
+        const old = cards.get(id);
+        old.stop(); old.el.remove(); cards.delete(id);
+        return;
+      }
+      const card = cards.get(id) || addCard(id, ch.doc.data());
+      card.data = ch.doc.data();
+      card.like.textContent = "👍 " + card.data.likes.length;
+      card.el.hidden = card.data.group !== current;
+      if (ch.type === "added") $("feed").insertBefore(card.el, $("feed").children[ch.newIndex] || null);
+    });
+  }, oops);
+});
+</script>
+</body>
+</html>
