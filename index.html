@@ -22,7 +22,7 @@
   <input id="email" type="email" placeholder="Email">
   <input id="password" type="password" placeholder="Password (6 or more)">
   <button id="signup">Create account</button>
-  <button id="signin">Log in</button>
+  <button id="signin">Log in</button>   <button id="forgot" class="off">Forgot password?</button>
 </div>
 
 <div id="app" hidden>
@@ -167,7 +167,14 @@ onAuthStateChanged(auth, user => {
       if (ch.type === "added") $("feed").insertBefore(card.el, $("feed").children[ch.newIndex] || null);
     });
   }, oops);
-});
+});$("forgot").onclick = async () => {
+  const email = $("email").value.trim();
+  if (!email) return alert("Type your email first");
+  const { sendPasswordResetEmail } = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js");
+  sendPasswordResetEmail(auth, email)
+    .then(() => alert("Check your email, including Spam, for a reset link."))
+    .catch(oops);
+};
 </script>
 </body>
 </html>
