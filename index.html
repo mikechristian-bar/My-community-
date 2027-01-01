@@ -135,6 +135,12 @@ function addCard(id, data) {
     const del = make("button", "Delete", "off");
     del.onclick = () => deleteDoc(ref).catch(oops);
     el.append(del);
+  }  if (data.uid !== auth.currentUser.uid) {
+    const report = make("button", "Report", "off");
+    report.onclick = () => addDoc(collection(db, "reports"), {
+      uid: auth.currentUser.uid, postId: id, time: serverTimestamp()
+    }).then(() => alert("Reported. Thank you.")).catch(oops);
+    el.append(report);
   }
   el.append(list, input, reply);
 
